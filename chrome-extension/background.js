@@ -178,7 +178,11 @@ async function inspectOwnedTab(tabId, expectedOrigin, run) {
 async function collectPage(source, url, config, run, accumulated, options = {}) {
   checkRun(run);
   const deadline = Math.min(Date.now() + MAX_PAGE_MS, run.deadline);
-  const tab = await chrome.tabs.create({ url, active: false });
+  // X does not render search results in a hidden tab, so its collection tab is
+  // briefly brought to the front; the user's previous tab is restored after.
+  const foreground = source === "x_twitter";
+  const [previous] = foreground ? await chrome.tabs.query({ active: true, lastFocusedWindow: true }) : [];
+  const tab = await chrome.tabs.create({ url, active: foreground, ...(previous ? { windowId: previous.windowId } : {}) });
   if (!Number.isInteger(tab.id)) throw new Error("Chrome did not create a collection tab.");
   ownership.ownedTabs.push(tab.id);
   try {
@@ -288,6 +292,9 @@ async function collectPage(source, url, config, run, accumulated, options = {}) 
     return null;
   } finally {
     await closeOwnedTab(tab.id);
+    if (Number.isInteger(previous?.id)) {
+      try { await chrome.tabs.update(previous.id, { active: true }); } catch { /* The user closed it. */ }
+    }
   }
 }
 
