@@ -193,14 +193,32 @@ async function collectPage(source, url, config, run, accumulated, options = {}) 
       await setSourceStatus(source, { paused: true, phase: "paused", message: reason, collected: accumulated.size, accepted: 0 });
       return reason;
     };
+    let reloaded = false;
     const scan = async (scroll = false) => {
       if (Date.now() >= deadline) throw new Error("The source page reached its 45-second deadline.");
       const inspected = await inspectOwnedTab(tab.id, expectedOrigin, run);
       if (inspected.pause) return { posts: [], pause: await rememberPause(inspected.pause) };
-      const results = await chrome.scripting.executeScript({
+      const inject = () => chrome.scripting.executeScript({
         target: { tabId: tab.id, allFrames: false }, world: "ISOLATED",
         func: collectRenderedPosts, args: [source, { limit: 100, scroll, detailPostId: options.detailPostId }],
       });
+      let results;
+      try {
+        results = await inject();
+      } catch (error) {
+        // Chrome shows its own error page when a load fails (network drop,
+        // slow site). Reload the owned tab once before giving up on the page.
+        if (!/error page/i.test(error?.message || "") || reloaded) throw error;
+        reloaded = true;
+        await chrome.tabs.reload(tab.id);
+        await sleep(6000, run);
+        try { results = await inject(); } catch (retryError) {
+          if (/error page/i.test(retryError?.message || "")) {
+            throw new Error("A source page failed to load in Chrome (it showed an error page twice); skipped it.");
+          }
+          throw retryError;
+        }
+      }
       checkRun(run);
       const result = results.find((entry) => entry.frameId === 0)?.result;
       if (!result || !Array.isArray(result.posts)) throw new Error("The source page did not expose readable rendered posts.");
@@ -328,8 +346,10 @@ async function collectSource(source, baseConfig, settings, run, budgetEnd = run.
         pause = await collectPage(source, url, config, run, posts);
       } catch (error) {
         if (run.controller.signal.aborted) throw error;
-        failure = errorText(error);
-        break;
+        // One failed page (e.g. one X query) must not skip the remaining ones.
+        const message = errorText(error);
+        if (!failure.includes(message)) failure = [failure, message].filter(Boolean).join(" ");
+        continue;
       }
       if (pause) break;
     }
