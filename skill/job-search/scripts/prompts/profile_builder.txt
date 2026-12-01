@@ -811,21 +811,32 @@ DERIVATION RULES
     few dozen posts collected per run are plausible matches.
 
     `x_queries` — 3-6 queries in X WEB-SEARCH syntax (x.com/search).
+      - VOLUME CONSTRAINT: the collector keeps only posts from the last
+        ~48 hours, and X requires EVERY parenthesised group to match. Each
+        extra required group cuts recent results by an order of
+        magnitude: a query ANDing intent + role + stack + location
+        typically finds zero posts in two days. The scorer — not the
+        query — judges fit, location, and seniority, so prefer recall.
       - Aim for posts written by the HIRING side: founders, CTOs,
-        engineering managers, and team members announcing an opening
-        ("we're hiring", "my team is hiring", "looking for a", "join us",
-        "DM me", "send me your"). These are the high-value posts —
-        reachable people, not job-board reposts.
-      - Combine that intent with the candidate's role family AND the
-        primary stack, e.g.
-        `("we're hiring" OR "my team is hiring" OR "looking for a") (backend OR "backend engineer") (rails OR ruby) -filter:retweets -filter:replies`
+        engineering managers, and team members announcing an opening.
+        Use a WIDE intent group: "hiring", "we're hiring", "we are
+        hiring", "is hiring", "now hiring", "looking for a", "join us",
+        "join our team", "open role", "DM me". Bare `hiring` is allowed
+        and carries most of the volume.
+      - Each query has EXACTLY TWO required groups: the intent group AND
+        ONE niche group. Put the role terms and stack terms for that
+        niche together in the SAME OR group — never in separate ANDed
+        groups, e.g.
+        `(hiring OR "we're hiring" OR "looking for a" OR "join us") ("backend engineer" OR "backend developer" OR "rails developer" OR "ruby engineer") -filter:retweets -filter:replies`
+        A bare language/framework word (`python`, `rails`, `rust`) is
+        too generic on its own; pair it with a role word inside a
+        quoted phrase ("python developer", "rust engineer").
       - One query per distinct stack/niche (primary stack, secondary
         stack, domain such as crypto/fintech/ML). Do NOT repeat the same
         stack across queries.
-      - When the candidate is remote-only, add a remote term to at most
-        HALF of the queries (`(remote OR "anywhere" OR worldwide)`) — many
-        founder posts never mention location, so forcing it on every
-        query starves the feed.
+      - Do NOT add location or remote terms (`remote`, `worldwide`,
+        country names): founder posts rarely mention location, and the
+        scorer applies the candidate's location rules.
       - Allowed operators ONLY: double quotes, parentheses, UPPERCASE `OR`,
         `-word`, `-"phrase"`, `-filter:retweets`, `-filter:replies`,
         `lang:xx`. No `is:`, `has:`, `min_faves:`, `since:`, `from:`,
@@ -963,7 +974,7 @@ Output:
       "native_language": ""
     }},
     "social": {{
-      "x_queries": ["(\"we're hiring\" OR \"my team is hiring\" OR \"looking for a\") (frontend OR \"front-end\") (vue OR vuejs OR nuxt) -filter:retweets -filter:replies", "(\"we're hiring\" OR \"join our team\" OR \"looking for a\") (\"frontend engineer\" OR \"frontend developer\") (react OR typescript) (remote OR europe OR eu) -filter:retweets -filter:replies", "(\"estamos contratando\" OR \"buscamos\") (frontend OR \"desarrollador front\") (vue OR react) -filter:retweets -filter:replies"],
+      "x_queries": ["(hiring OR \"we're hiring\" OR \"looking for a\" OR \"join us\") (\"vue developer\" OR \"vue engineer\" OR \"vuejs\" OR \"nuxt developer\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"join our team\" OR \"looking for a\") (\"frontend engineer\" OR \"frontend developer\" OR \"react developer\" OR \"react engineer\") -filter:retweets -filter:replies", "(\"estamos contratando\" OR buscamos OR contratamos) (frontend OR \"desarrollador front\" OR \"desarrollador vue\" OR \"desarrollador react\") -filter:retweets -filter:replies"],
       "subreddits": ["reactjs_jobs", "remotejs", "javascript_jobs", "jobbit", "hiring", "forhire"]
     }}
   }},
@@ -1035,7 +1046,7 @@ Output:
       "native_language": ""
     }},
     "social": {{
-      "x_queries": ["(\"we're hiring\" OR \"my team is hiring\" OR \"looking for a\") (\"backend engineer\" OR \"backend developer\") (python OR django OR fastapi) -filter:retweets -filter:replies", "(\"we're hiring\" OR \"join us\" OR \"DM me\") (\"senior backend\" OR \"senior python\") (remote OR \"remote us\") -filter:retweets -filter:replies", "(\"we're hiring\" OR \"looking for a\") (golang OR \"go engineer\") backend -filter:retweets -filter:replies"],
+      "x_queries": ["(hiring OR \"we're hiring\" OR \"looking for a\" OR \"join us\") (\"backend engineer\" OR \"backend developer\" OR \"python developer\" OR \"python engineer\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"looking for a\" OR \"DM me\") (\"django developer\" OR \"fastapi\" OR \"senior python\" OR \"senior backend\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"looking for a\") (\"golang developer\" OR \"go engineer\" OR \"golang engineer\" OR \"go developer\") -filter:retweets -filter:replies"],
       "subreddits": ["PythonJobs", "golangjobs", "remotepython", "jobbit", "hiring", "forhire"]
     }}
   }},
