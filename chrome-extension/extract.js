@@ -9,7 +9,10 @@ export function collectRenderedPosts(source, options = {}) {
   const visible = (node) => Boolean(node && node.getClientRects().length
     && getComputedStyle(node).display !== "none" && getComputedStyle(node).visibility !== "hidden");
   const text = (node, max = 8000) => (node ? (node.innerText || node.textContent || "") : "").trim().slice(0, max);
-  const isPost = (node) => node.closest('shreddit-post, .thing[data-fullname], article[data-testid="tweet"], .post-container');
+  // X's 2026 layout uses plain <article> per post; other sources keep their own markers.
+  const isPost = (node) => node.closest(source === "x_twitter"
+    ? 'shreddit-post, .thing[data-fullname], article, .post-container'
+    : 'shreddit-post, .thing[data-fullname], article[data-testid="tweet"], .post-container');
   const visibleOutsidePosts = (selector) => [...document.querySelectorAll(selector)]
     .filter((node) => visible(node) && !isPost(node));
   const result = (pause = null) => ({ posts, pause, url: location.href, ready: document.readyState !== "loading" });
@@ -150,36 +153,45 @@ export function collectRenderedPosts(source, options = {}) {
         url: `https://t.me/${channel}/${postId}`, created_at: created, external_url: external });
     }
   } else {
-    const quoted = (node) => node.closest('[role="link"][tabindex="0"]:not(a), [data-testid="quoteTweet"], [data-testid="quotedTweet"]');
-    for (const card of document.querySelectorAll('article[data-testid="tweet"]')) {
+    // X ships two layouts: the classic one (article[data-testid="tweet"],
+    // time[datetime]) and the 2026 one (plain <article>, quoted posts as nested
+    // articles, date only as link text). Read both from structure, not text.
+    // The 2026 layout wraps the whole post in a role=link div, so a quote
+    // frame only counts when it sits inside the post card.
+    const quoted = (node, card) => {
+      if (node.closest("article") !== card) return true;
+      const frame = node.closest('[role="link"][tabindex="0"]:not(a), [data-testid="quoteTweet"], [data-testid="quotedTweet"]');
+      return Boolean(frame && frame !== card && card.contains(frame));
+    };
+    // X status IDs are snowflakes: the top bits are milliseconds since the X epoch.
+    const snowflakeDate = (id) => {
+      try { return new Date(Number((BigInt(id) >> 22n) + 1288834974657n)).toISOString(); } catch { return ""; }
+    };
+    for (const card of document.querySelectorAll("article")) {
       if (posts.length >= limit) break;
-      if (!visible(card) || card.parentElement?.closest('article[data-testid="tweet"]')) continue;
-      // Only the primary tweet header owns its timestamp link. A quoted card's
-      // status link or timestamp must never supply the outer tweet's identity.
-      const header = [...card.querySelectorAll('[data-testid="User-Name"]')].find((node) =>
-        node.closest('article[data-testid="tweet"]') === card && !quoted(node));
-      if (!header) continue;
+      if (!visible(card) || card.parentElement?.closest("article")) continue;
+      const own = (selector) => [...card.querySelectorAll(selector)].filter((node) => !quoted(node, card));
       let identity = null;
       let created = "";
-      for (const time of header.querySelectorAll("a[href] time[datetime]")) {
-        const anchor = time.closest("a[href]");
+      for (const anchor of own("a[href]")) {
         let url;
         try { url = new URL(anchor.getAttribute("href"), location.href); } catch { continue; }
-        const match = url.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)(?:\/|$)/);
-        if (url.origin === "https://x.com" && match && !quoted(time)) {
-          identity = match;
-          created = observedDate(time.getAttribute("datetime") || "");
-          break;
-        }
+        const match = url.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/status\/(\d{1,30})\/?$/);
+        if (url.origin !== "https://x.com" || !match) continue;
+        identity = match;
+        created = observedDate(anchor.querySelector("time[datetime]")?.getAttribute("datetime") || "")
+          || snowflakeDate(match[2]);
+        break;
       }
-      const bodyNode = [...card.querySelectorAll('[data-testid="tweetText"]')].find((node) =>
-        node.closest('article[data-testid="tweet"]') === card && !quoted(node));
+      const bodyNode = own('[data-testid="tweetText"]')[0] || own("div[lang]")[0];
       const body = text(bodyNode);
       if (!identity || !created || !body || seen.has(identity[2])) continue;
       const [, author, id] = identity;
-      const authorAnchor = [...header.querySelectorAll("a[href]")].find((anchor) => {
-        try { return new URL(anchor.getAttribute("href"), location.href).pathname.toLowerCase() === `/${author.toLowerCase()}`; }
-        catch { return false; }
+      const authorAnchor = own("a[href]").find((anchor) => {
+        try {
+          return new URL(anchor.getAttribute("href"), location.href).pathname.toLowerCase() === `/${author.toLowerCase()}`
+            && text(anchor, 200) && !text(anchor, 200).startsWith("@");
+        } catch { return false; }
       });
       let external = "";
       for (const anchor of bodyNode.querySelectorAll("a[href]")) {
