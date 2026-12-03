@@ -76,9 +76,10 @@ DEFAULTS: dict = {
     # How many hours back to look. HN threads are softened ×30 internally.
     "max_age_hours":  48,
     "max_per_source": 36,
-    # Headroom: 30 SOURCES × 36 + 9 crypto VC boards × 12 + 90 linkedin
-    # + 36 web_search ≈ 1314 ceiling. 1400 leaves room for a few more sources.
-    "max_total":      1400,
+    # Headroom: 28 SOURCES × 36 + telegram_channels 300 + tgstat 120
+    # + 9 crypto VC boards × 12 + 90 linkedin + 36 web_search ≈ 1662 ceiling.
+    # 1750 leaves room for a few more sources.
+    "max_total":      1750,
     # Crypto source knobs (see sources/web3_career.py, crypto_vc_boards.py).
     "web3_career_pages":          3,
     "crypto_vc_boards_per_board": 12,
@@ -92,11 +93,51 @@ DEFAULTS: dict = {
     "reddit_max_pages": 3,
     # Public Telegram channels read via t.me/s/<name> (sources/telegram_channels.py).
     # Accepts "name", "@name" or t.me links; channels without a web preview are skipped.
-    # cryptoDevJobs / jobstash / web3hiring: active crypto job channels
-    # (checked 2026-12-03: all 20 newest posts are job posts).
-    "telegram_channels": ["remotejobss", "cryptojobslist", "remoteit", "job_python", "devjobs",
-                          "cryptoDevJobs", "jobstash", "web3hiring"],
+    # Checked 2026-12-03: every channel below has a web preview, posted jobs in
+    # the last 7 days, and is mostly job posts. Mirrors that repost another
+    # listed channel were dropped (web3_careers = cryptojobslist, jobsweb3 =
+    # web3hiring, young_relocate = opento_relocate, web30job / cryptovakansii
+    # ≈ opento_crypto). Telegram has few crypto-only job channels, so the
+    # developer channels give breadth; the AI scorer decides relevance.
+    "telegram_channels": [
+        # crypto / web3
+        "cryptojobslist", "jobstash", "web3hiring", "job_web3", "workingincrypto",
+        "cryptoheadhunter", "cryptojobsh", "careers_crypto", "opento_crypto",
+        "workers_tg", "blockchain_job", "cryptoDevJobs", "remoteweb3jobs",
+        "holder_job_devs",
+        # remote / international tech
+        "remotejobss", "remoteit", "remoteok", "remotejobs", "worldwideremote",
+        "ycjobs", "globalAIjobs", "remotegeekjob", "relocats", "opento_dev",
+        "opento_relocate", "evacuatejobs", "jobs404", "rusukrjobs", "youritjob",
+        "cyithr", "montenegro_it_jobs", "it_vakansii_jobs", "Getitrussia",
+        "Alexstaffagency",
+        # backend / fullstack / Rust / Go / TS / Python
+        "runello_rus_backend", "runello_rus_webdevelopment", "runello_rus_python",
+        "runello_rus_goland", "runello_rus_javascript", "runello_rus_typescript",
+        "forpython", "forfrontend", "forgoandrust", "job_python", "pythonrabota",
+        "pythonpythonjobs", "django_jobs_board", "javascript_jobs_feed",
+        "nodejsjobsfeed", "job_react", "JScript_jobs", "frontend_rabota",
+        "job_webdev", "angular_jobs_feed", "rabota_golang", "rust_jobs_feed",
+        # other languages / platforms
+        "runello_rus_c20", "forcpp", "rabotaembedded", "alljvmjobs",
+        "job_javadevs", "csharpdevjob", "runello_rus_c", "forcsharp",
+        "DotNetRuJobsFeed", "runello_rus_php", "jobforphp", "rabotaphp",
+        "runello_rus_mobileappdevelopment", "forallmobile",
+        # devops / security
+        "devops_jobs_feed", "fordevops", "devopssjob", "appsec_job",
+        "infosec_work", "cybervacancies_channel",
+        # AI / data
+        "ai_rabota", "rabota_v_ii", "opento_data", "datasciencejobs",
+        "datascienceml_jobs", "datajob", "ml_jobs_kz", "datajobskz",
+        "foranalysts", "runello_rus_datascience",
+        # QA / gamedev engineering / juniors / tech leadership
+        "forallqa", "jobforqa", "qajoboffer", "qa_jobs_rabota", "ingamejob_dev",
+        "forgamedev", "devjobs", "gamedevjobs", "young_june", "jobforjunior", "juno_jobs",
+        "jobfortm", "forproducts", "projects_jobs_feed",
+    ],
     "telegram_channel_pages": 2,
+    # Posts per run across all channels (merged round-robin, newest first).
+    "telegram_channels_max_posts": 300,
     # Fallback TGStat search queries. The free plan allows only a few searches
     # a day, so keep this short; `#вакансия` + one niche word matches job posts
     # without catching news about job-opening statistics. Profiles supply

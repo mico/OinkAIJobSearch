@@ -17,11 +17,14 @@ Integration choice (probed 2026-12-01):
 Posts are free text, so title/company are best-effort (first meaningful line,
 channel name). The full post goes into the snippet, and when the post links to
 an external page that page's text is appended — the AI scorer is the only
-relevance gate. Channels are polled round-robin so one busy channel cannot fill
-``max_per_source`` alone.
+relevance gate. Channels are fetched in parallel, then merged round-robin so one
+busy channel cannot fill the cap alone. The cap is ``telegram_channels_max_posts``
+(falls back to ``max_per_source``): with ~100 channels the shared 36-post cap
+would leave each channel a single post per run.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import logging
 import re
@@ -44,9 +47,11 @@ HEADERS = {
                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"),
     "Accept-Language": "en-US,en;q=0.8",
 }
-# Active, preview-enabled channels that post one job per message (2026-12-01).
+# Fallback when filters carry no list; the real list lives in defaults.py.
 DEFAULT_CHANNELS = ["remotejobss", "cryptojobslist", "remoteit", "job_python", "devjobs"]
 REQUEST_TIMEOUT_S = 15
+REQUEST_ATTEMPTS = 2  # one retry: t.me handshakes occasionally time out behind a VPN
+FETCH_WORKERS = 8
 PAGE_PAUSE_S = 0.5
 SNIPPET_MAX_CHARS = 4000
 _CHANNEL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
@@ -134,6 +139,17 @@ def post_to_job(post: dict) -> tuple[Job, str] | None:
     return job, link
 
 
+def _get(channel: str, params: dict | None):
+    for attempt in range(REQUEST_ATTEMPTS):
+        try:
+            return requests.get(PREVIEW_BASE + channel, params=params, headers=HEADERS,
+                                timeout=REQUEST_TIMEOUT_S, allow_redirects=False)
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt + 1 == REQUEST_ATTEMPTS:
+                raise
+            time.sleep(PAGE_PAUSE_S)
+
+
 def _fetch_channel(channel: str, cutoff: float, max_pages: int, stats: dict) -> list[dict]:
     """Newest-first posts of one channel no older than ``cutoff``."""
     out: list[dict] = []
@@ -142,8 +158,7 @@ def _fetch_channel(channel: str, cutoff: float, max_pages: int, stats: dict) -> 
         if page:
             time.sleep(PAGE_PAUSE_S)
         params = {"before": before} if before else None
-        r = requests.get(PREVIEW_BASE + channel, params=params, headers=HEADERS,
-                         timeout=REQUEST_TIMEOUT_S, allow_redirects=False)
+        r = _get(channel, params)
         stats["pages"] += 1
         if r.status_code in (301, 302, 303, 307, 308):
             stats["no_preview"].append(channel)  # private, renamed, or previews off
@@ -170,19 +185,29 @@ def _fetch_channel(channel: str, cutoff: float, max_pages: int, stats: dict) -> 
 def fetch(filters: dict) -> list[Job]:
     raw_channels = filters.get("telegram_channels") or DEFAULT_CHANNELS
     channels = list(dict.fromkeys(c for c in map(normalize_channel, raw_channels) if c))
-    cap = int(filters.get("max_per_source") or 36)
+    cap = int(filters.get("telegram_channels_max_posts") or filters.get("max_per_source") or 36)
     max_pages = int(filters.get("telegram_channel_pages") or 2)
     cutoff = time.time() - int(filters.get("max_age_hours") or 48) * 3600
     stats = {"pages": 0, "too_old": 0, "untitled": 0, "no_preview": [], "failed": {}}
 
-    per_channel: list[list[dict]] = []
-    for channel in channels:
+    def one(channel: str) -> tuple[list[dict], dict]:
+        local = {"pages": 0, "too_old": 0, "no_preview": []}
         try:
-            per_channel.append(_fetch_channel(channel, cutoff, max_pages, stats))
+            return _fetch_channel(channel, cutoff, max_pages, local), local
         except Exception as exc:  # one bad channel never sinks the source
             log.warning("telegram_channels: @%s failed (%s)", channel, type(exc).__name__)
-            stats["failed"][channel] = type(exc).__name__
-            per_channel.append([])
+            local["failed"] = type(exc).__name__
+            return [], local
+
+    per_channel: list[list[dict]] = []
+    with ThreadPoolExecutor(max_workers=max(1, min(FETCH_WORKERS, len(channels)))) as pool:
+        for channel, (posts, local) in zip(channels, pool.map(one, channels)):
+            per_channel.append(posts)
+            stats["pages"] += local["pages"]
+            stats["too_old"] += local["too_old"]
+            stats["no_preview"] += local["no_preview"]
+            if "failed" in local:
+                stats["failed"][channel] = local["failed"]
 
     jobs: list[Job] = []
     links: dict[str, str] = {}
