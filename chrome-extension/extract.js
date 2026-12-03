@@ -33,13 +33,13 @@ export function collectRenderedPosts(source, options = {}) {
       || visibleOutsidePosts('input[type="password"], [data-testid="LoginForm_Login_Button"]').length) {
     return result("Login is required: sign in manually, then explicitly resume this source.");
   }
-  const notices = visibleOutsidePosts('h1, h2, [role="alert"], [role="dialog"], [aria-modal="true"], [data-testid="emptyState"], [data-testid="empty_state_header_text"], [data-testid="error-detail"], [data-testid="error-message"], #message, #error-page, .error-page, .infobar, .reddit-infobar, main > p, body > p, body > div > p');
+  const notices = visibleOutsidePosts('h1, h2, [role="alert"], [role="dialog"], [aria-modal="true"], [data-testid="emptyState"], [data-testid="empty_state_header_text"], [data-testid="error-detail"], [data-testid="error-message"], #message, #error-page, .error-page, .alert, .infobar, .reddit-infobar, main > p, body > p, body > div > p');
   for (const notice of notices) {
     const message = text(notice, 1600);
-    if (/captcha|verify (?:that )?you(?:'re| are) human|checking your browser|complete the security check|performing security verification|verifies you are not a bot/i.test(message)) {
+    if (/captcha|(?:verify|confirm) (?:that )?you(?:'re| are) (?:a )?human|checking your browser|complete the security check|performing security verification|verifies you are not a bot/i.test(message)) {
       return result("CAPTCHA or browser challenge: resolve it manually, then explicitly resume this source.");
     }
-    if (/rate limit (?:exceeded|reached)|too many requests|you(?:'ve| have) been blocked|blocked by (?:network security|a security)|access (?:is )?denied|request (?:has been )?blocked|whoa there, pardner|this community is (?:private|banned)|you must be invited to visit/i.test(message)) {
+    if (/rate limit (?:exceeded|reached)|too many requests|you(?:'ve| have) been blocked|blocked by (?:network security|a security)|access (?:is )?denied|request (?:has been )?blocked|requests in demo mode have ended|whoa there, pardner|this community is (?:private|banned)|you must be invited to visit/i.test(message)) {
       return result("The site reports an access block or rate limit. Explicitly resume only after it is resolved.");
     }
     if (/(?:sign|log) in to (?:x\b|twitter\b|reddit\b)|log in or sign up to continue|you must (?:be logged|log) in/i.test(message)

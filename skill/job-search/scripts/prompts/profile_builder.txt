@@ -457,6 +457,19 @@ DERIVATION RULES
     weak queries — a 6-query profile of tight queries beats a 12-query
     profile half of which are stretch matches.
 
+    NICHE ECOSYSTEM WORDS. LinkedIn's search silently drops a keyword it
+    has little data for and returns the rest of the query. A rare
+    chain/ecosystem name (Solana, Anchor, Cosmos, Sui, Move, SVM) used
+    as the main word comes back as generic matches on the other words
+    (tested: "solana developer" returned robotics and Salesforce roles).
+    Anchor each such query on a domain word LinkedIn knows —
+    "blockchain", "web3", "crypto", "smart contract", "defi" — e.g.
+    "blockchain engineer rust", "web3 backend engineer", "smart contract
+    engineer", "defi engineer typescript". Do not spend queries on the
+    ecosystem name itself (tested: "solana rust engineer" returned
+    generic Rust jobs); the scorer, not LinkedIn, enforces the ecosystem
+    preference.
+
     LANGUAGE DISTRIBUTION (apply rule 18a FIRST). If the EMIT LANGUAGES
     set from rule 18a step 4 contains a non-English language, you MUST
     spend part of the query budget on NATIVE-LANGUAGE variants written in
@@ -880,19 +893,27 @@ DERIVATION RULES
     exist. Remember that `forhire` and `hiring` mix in many "[For Hire]"
     self-promotion posts, so list them LAST.
 
-    `tgstat_queries` — 3-6 searches over public Telegram channel posts
-    (TGStat). Each search returns only the 20 NEWEST matching posts, so
-    every query must be narrow enough that those 20 are plausible matches.
-      - Plain words only, 2-4 words each: NO quotes, OR, minus-words,
-        brackets or hashtags (the search has no operators). All words
-        must appear in the post, in any order.
-      - Combine the role or primary stack with a hiring word, e.g.
-        `python developer remote`, `golang backend vacancy`,
-        `react frontend hiring`. One query per distinct stack/niche.
-      - Telegram job channels are heavily Russian- and Ukrainian-language:
-        when EMIT LANGUAGES (rule 18a) include Russian or Ukrainian, write
-        about half the queries in that language (`вакансия python удаленно`,
-        `разработчик golang вакансия`). Otherwise English only.
+    `tgstat_queries` — 2-3 searches over public Telegram channel posts
+    (TGStat). The free search allows only a handful of searches per day
+    and returns only the 20 NEWEST matching posts from the last 7 days,
+    so spend the budget on few, precise queries.
+      - 2 words is best, 3 at most. Every word must appear in the post
+        (any order, word forms are merged), so each extra word cuts
+        results sharply. Tested: "solana engineer hiring" → 0 posts.
+      - Hiring word: use the HASHTAG `#вакансия` (or `#vacancy`,
+        `#hiring`), which Telegram job channels put on every job post —
+        tested: "#вакансия solana" → 8 posts, all job posts. Do NOT use
+        the bare word `вакансия` / `vacancy`: word forms are merged, so it
+        also matches news about job-opening statistics ("число открытых
+        вакансий") — tested: "solana вакансия" → 137 posts, nearly all
+        crypto/market news. No quotes, OR, minus-words or brackets.
+      - Pair the hashtag with ONE niche word: the candidate's primary
+        stack or ecosystem (`#вакансия solana`, `#вакансия rust`,
+        `#вакансия golang`, `#vacancy react`). One query per distinct
+        niche; the scorer handles seniority, location and fit.
+      - Most Telegram job channels post in Russian/Ukrainian with Russian
+        hashtags, so `#вакансия` is the default even for English-speaking
+        candidates; add one `#vacancy`/`#hiring` query for an English mix.
       - Each ≤ 100 chars, lowercase.
 
     NON-TECH, academic, and NGO candidates whose `enabled_sources` leave
@@ -1015,7 +1036,7 @@ Output:
     "social": {{
       "x_queries": ["(hiring OR \"we're hiring\" OR \"looking for a\" OR \"join us\") (\"vue developer\" OR \"vue engineer\" OR \"vuejs\" OR \"nuxt developer\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"join our team\" OR \"looking for a\") (\"frontend engineer\" OR \"frontend developer\" OR \"react developer\" OR \"react engineer\") -filter:retweets -filter:replies", "(\"estamos contratando\" OR buscamos OR contratamos) (frontend OR \"desarrollador front\" OR \"desarrollador vue\" OR \"desarrollador react\") -filter:retweets -filter:replies"],
       "subreddits": ["reactjs_jobs", "remotejs", "javascript_jobs", "jobbit", "hiring", "forhire"],
-      "tgstat_queries": ["vue frontend developer remote", "react frontend hiring", "frontend developer vacancy europe"]
+      "tgstat_queries": ["#вакансия vue", "#вакансия react", "#vacancy frontend"]
     }}
   }},
   "free_text": "remote EU preferred, or Bilbao. Vue or React. No wordpress, no Solidity, no senior/staff roles."
@@ -1088,7 +1109,7 @@ Output:
     "social": {{
       "x_queries": ["(hiring OR \"we're hiring\" OR \"looking for a\" OR \"join us\") (\"backend engineer\" OR \"backend developer\" OR \"python developer\" OR \"python engineer\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"looking for a\" OR \"DM me\") (\"django developer\" OR \"fastapi\" OR \"senior python\" OR \"senior backend\") -filter:retweets -filter:replies", "(hiring OR \"we're hiring\" OR \"looking for a\") (\"golang developer\" OR \"go engineer\" OR \"golang engineer\" OR \"go developer\") -filter:retweets -filter:replies"],
       "subreddits": ["PythonJobs", "golangjobs", "remotepython", "jobbit", "hiring", "forhire"],
-      "tgstat_queries": ["python backend developer remote", "golang backend vacancy", "senior python hiring"]
+      "tgstat_queries": ["#вакансия python", "#вакансия golang", "#hiring python"]
     }}
   }},
   "free_text": "remote US only. Backend Python. No EM or director roles. Must list salary."

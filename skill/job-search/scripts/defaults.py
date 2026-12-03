@@ -92,14 +92,17 @@ DEFAULTS: dict = {
     "reddit_max_pages": 3,
     # Public Telegram channels read via t.me/s/<name> (sources/telegram_channels.py).
     # Accepts "name", "@name" or t.me links; channels without a web preview are skipped.
-    "telegram_channels": ["remotejobss", "cryptojobslist", "remoteit", "job_python", "devjobs"],
+    # cryptoDevJobs / jobstash / web3hiring: active crypto job channels
+    # (checked 2026-12-03: all 20 newest posts are job posts).
+    "telegram_channels": ["remotejobss", "cryptojobslist", "remoteit", "job_python", "devjobs",
+                          "cryptoDevJobs", "jobstash", "web3hiring"],
     "telegram_channel_pages": 2,
-    # Fallback TGStat search queries (plain words, no operators: the free plan
-    # has no extended syntax). Profiles supply search_seeds.social.tgstat_queries.
+    # Fallback TGStat search queries. The free plan allows only a few searches
+    # a day, so keep this short; `#вакансия` + one niche word matches job posts
+    # without catching news about job-opening statistics. Profiles supply
+    # search_seeds.social.tgstat_queries.
     "tgstat_queries": [
-        "python developer remote", "backend developer remote",
-        "frontend developer remote", "hiring remote engineer",
-        "вакансия разработчик удаленно",
+        "#вакансия разработчик", "#вакансия developer", "#hiring developer",
     ],
     # Total TGStat posts per collection run (20 per query on the free plan).
     "tgstat_max_posts": 120,
