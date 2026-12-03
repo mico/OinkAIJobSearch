@@ -767,6 +767,10 @@ DERIVATION RULES
       curated_boards, reddit, x_twitter, telegram_channels, tgstat
       # AI / ML / data
       ai_jobs_net
+      # crypto / web3 (crypto_vc_boards = Getro boards incl. the Solana
+      # ecosystem board, Avalanche, Multicoin, Dragonfly, …)
+      web3_career, cryptojobslist, cryptocurrencyjobs, crypto_vc_boards,
+      degencryptojobs
       # Spain / EU local + generalist
       infojobs, tecnoempleo, ikerbasque, wttj, eures, wellfound
       # international development / NGO / humanitarian
@@ -788,6 +792,19 @@ DERIVATION RULES
         Telegram post search): same rule as `reddit` / `x_twitter`. They
         are strongest for Russian-, Ukrainian- and CIS-market candidates
         and for remote / crypto roles.
+      * Crypto / web3 candidates (the resume shows blockchain, smart-
+        contract, DeFi, wallet or protocol work, OR user_description asks
+        for crypto / web3 / a specific chain or ecosystem such as Solana,
+        Ethereum, Avalanche): include the whole CRYPTO family plus
+        `x_twitter`, `telegram_channels`, `tgstat`. When user_description
+        says the candidate wants ONLY crypto (or only one ecosystem),
+        drop the generalist tech boards (`hackernews`, `remoteok`,
+        `remotive`, `weworkremotely`, `ycombinator_was`, `builtin`,
+        `justjoinit`, `nofluffjobs`, `ai_jobs_net`, regional locals) —
+        they almost never carry such roles and swamp the scoring budget.
+        Keep `linkedin` + `web_search`, steered by crypto-specific queries.
+        For everyone else, include the CRYPTO family only when the resume
+        or user_description shows crypto interest — otherwise skip it.
       * Researchers / academics: ACADEMIC family + `euraxess` + locals
         when in Spain. SKIP pure-tech boards (`remoteok`,
         `weworkremotely`, `justjoinit`, `nofluffjobs`, `builtin`,
