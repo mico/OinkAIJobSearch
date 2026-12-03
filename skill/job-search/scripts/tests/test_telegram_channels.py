@@ -143,3 +143,37 @@ def test_source_is_wired_into_registry_and_defaults():
     assert "telegram_channels" in search_jobs._LOCAL_ONLY_SOURCES
     assert DEFAULTS["sources"]["telegram_channels"] is True
     assert all(tg.normalize_channel(c) for c in DEFAULTS["telegram_channels"])
+
+
+def test_own_cap_overrides_shared_per_source_cap(monkeypatch):
+    names = [f"chan_{c}" for c in "abcdef"]
+    monkeypatch.setattr(tg.requests, "get", lambda url, **k: FakeResp(text=_page(
+        *[_msg(url.rsplit("/", 1)[1], i, f"Role {i}") for i in range(1, 6)])))
+    filters = {"telegram_channels": names, "max_per_source": 4, "telegram_channel_pages": 1,
+               "max_age_hours": 48}
+    assert len(tg.fetch(filters)) == 4
+    jobs = tg.fetch({**filters, "telegram_channels_max_posts": 20})
+    assert len(jobs) == 20
+    # round-robin across all six channels, in list order
+    assert [j.company for j in jobs[:6]] == [f"@{n}" for n in names]
+
+
+def test_timeout_is_retried_once(monkeypatch):
+    calls = []
+
+    def flaky(url, **k):
+        calls.append(url)
+        if len(calls) == 1:
+            raise tg.requests.Timeout("handshake")
+        return FakeResp(text=_page(_msg("chan_y", 1, "Rust Engineer")))
+
+    monkeypatch.setattr(tg.requests, "get", flaky)
+    jobs = tg.fetch({"telegram_channels": ["chan_y"], "max_age_hours": 48})
+    assert [j.title for j in jobs] == ["Rust Engineer"] and len(calls) == 2
+
+
+def test_default_channel_list_is_large_and_unique():
+    from defaults import DEFAULTS
+    names = [tg.normalize_channel(c).lower() for c in DEFAULTS["telegram_channels"]]
+    assert len(names) >= 100
+    assert len(set(names)) == len(names)
