@@ -222,3 +222,112 @@ export function submitTgstatSearch(query) {
   form.requestSubmit();
   return { submitted: true };
 }
+
+// Telegram Web (web.telegram.org/a): opens one public chat through the app's own
+// search box, exactly as a person would — the web app ignores chat links in the
+// address bar. Self-contained for chrome.scripting; returns once the chat header
+// shows or the search finds no exact @handle match.
+export async function openTelegramChat(handle) {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  if (location.hostname !== "web.telegram.org") return { opened: false, pause: "The collection tab left web.telegram.org." };
+  if (document.querySelector("#auth-qr-form, #auth-phone-number-form, .auth-form, #auth-pages")) {
+    return { opened: false, pause: "Sign in to web.telegram.org in this Chrome profile, then explicitly resume Telegram Web." };
+  }
+  const input = document.querySelector("#telegram-search-input, .SearchInput input");
+  if (!input) return { opened: false, reason: "Telegram Web's search box was not found." };
+  const setValue = (value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  input.focus();
+  setValue("");
+  await sleep(300);
+  setValue(handle);
+  const wanted = String(handle).toLowerCase();
+  let hit = null;
+  for (let attempt = 0; attempt < 12 && !hit; attempt += 1) {
+    await sleep(600);
+    hit = [...document.querySelectorAll(".search-section .ListItem")]
+      .find((item) => (item.querySelector(".handle")?.textContent || "").trim().toLowerCase() === wanted);
+  }
+  if (!hit) return { opened: false, reason: `@${handle} was not found by Telegram search.` };
+  const target = hit.querySelector(".ListItem-button") || hit;
+  target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  target.click();
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    await sleep(500);
+    if (document.querySelector(".MessageList .Message")) break;
+  }
+  await sleep(1200);
+  return { opened: true, title: (document.querySelector(".MiddleHeader .fullName")?.textContent || "").trim().slice(0, 200) };
+}
+
+// Reads the rendered messages of the open chat. Telegram Web shows only "12:01"
+// per message under a day header ("Today", "Yesterday", "Monday", "December 3",
+// "December 3, 2025"), so the timestamp is rebuilt in the browser's time zone.
+export function readTelegramChat(handle, options = {}) {
+  const minChars = Math.max(0, Number(options.minChars) || 0);
+  const maxAgeMs = Math.max(1, Number(options.maxAgeHours) || 48) * 3_600_000;
+  const now = new Date();
+  const posts = [];
+  const result = (pause = null) => ({ posts, pause, url: location.href, ready: document.readyState !== "loading" });
+  if (location.hostname !== "web.telegram.org") return result("The collection tab left web.telegram.org.");
+  const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  const dayStart = (raw) => {
+    const label = String(raw || "").trim().toLowerCase();
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (label === "today") return base;
+    if (label === "yesterday") return new Date(base.getTime() - 86_400_000);
+    const weekday = weekdays.indexOf(label);
+    if (weekday >= 0) {
+      const back = (base.getDay() - weekday + 7) % 7 || 7;
+      return new Date(base.getTime() - back * 86_400_000);
+    }
+    const match = label.match(/^([a-z]+) (\d{1,2})(?:, (\d{4}))?$/);
+    if (!match || months.indexOf(match[1]) < 0) return null;
+    let date = new Date(match[3] ? Number(match[3]) : now.getFullYear(), months.indexOf(match[1]), Number(match[2]));
+    if (!match[3] && date > base) date = new Date(date.getFullYear() - 1, date.getMonth(), date.getDate());
+    return date;
+  };
+  const at = (day, rawTime) => {
+    const match = String(rawTime || "").trim().match(/^(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i);
+    if (!day || !match) return "";
+    let hours = Number(match[1]) % (match[3] ? 12 : 24);
+    if (match[3] && match[3].toUpperCase() === "PM") hours += 12;
+    const value = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, Number(match[2]));
+    return Number.isFinite(value.getTime()) ? value.toISOString() : "";
+  };
+  const externalURL = (raw) => {
+    try {
+      const url = new URL(raw, location.href);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password
+          || /(^|\.)(?:t\.me|telegram\.me|telegram\.org)$/.test(url.hostname)) return "";
+      return url.href.slice(0, 2000);
+    } catch { return ""; }
+  };
+  for (const group of document.querySelectorAll(".MessageList .message-date-group")) {
+    const day = dayStart(group.querySelector(".sticky-date")?.textContent);
+    for (const message of group.querySelectorAll(".Message[data-message-id]")) {
+      const id = message.getAttribute("data-message-id") || "";
+      const body = message.querySelector(".text-content");
+      if (!/^\d{1,12}$/.test(id) || !body) continue;
+      // The time/views label renders inside the text block; cut it off the end.
+      let text = (body.innerText || body.textContent || "").trim();
+      const meta = (body.querySelector(".MessageMeta")?.innerText || "").trim();
+      if (meta && text.endsWith(meta)) text = text.slice(0, -meta.length).trim();
+      text = text.slice(0, 8000);
+      if (text.length < minChars) continue;
+      const created = at(day, message.querySelector(".message-time")?.textContent);
+      if (!created || now - new Date(created) > maxAgeMs) continue;
+      let external = "";
+      for (const anchor of body.querySelectorAll("a[href]")) {
+        external = externalURL(anchor.getAttribute("href"));
+        if (external) break;
+      }
+      posts.push({ id: `${handle}/${id}`, title: "", text, author: handle, display_name: String(options.title || "").slice(0, 200),
+        subreddit: "", url: `https://t.me/${handle}/${id}`, created_at: created, external_url: external });
+    }
+  }
+  return result();
+}

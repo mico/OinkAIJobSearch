@@ -1,5 +1,8 @@
 export const RECEIVER_ORIGIN = "http://127.0.0.1:8766";
-export const SOURCE_NAMES = ["reddit", "x_twitter", "tgstat"];
+export const SOURCE_NAMES = ["reddit", "x_twitter", "tgstat", "telegram_web"];
+// Telegram Web reads public chats in the signed-in web app (one owned tab).
+export const TELEGRAM_WEB_URL = "https://web.telegram.org/a/";
+export const TELEGRAM_WEB_CHAT_PAUSE_MS = 1_500;
 // TGStat free post search: the form is POST-only, so the query travels in the
 // URL fragment (never sent to the server) and background.js types it in.
 export const TGSTAT_SEARCH_URL = "https://tgstat.ru/en/search";
@@ -7,7 +10,8 @@ export const TGSTAT_QUERY_PAUSE_MS = 8_000;
 const TG_CHANNEL = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
 export const DEFAULT_INTERVAL_MINUTES = 120;
 export const MAX_PAGE_MS = 45_000;
-export const MAX_RUN_MS = 10 * 60_000;
+// Telegram Web reads ~100 chats at ~8 s each, so a run needs more than ten minutes.
+export const MAX_RUN_MS = 25 * 60_000;
 export const MAX_BATCH_BYTES = 900_000;
 
 export function validToken(value) {
@@ -52,7 +56,23 @@ export function normalizeConfig(value) {
   if (!Number.isInteger(tgstatMax) || tgstatMax < 1 || tgstatMax > 240) {
     throw new Error("Receiver returned an invalid TGStat post limit.");
   }
+  // Optional so an older receiver without Telegram Web support keeps working.
+  const chats = value.telegram_web_chats === undefined ? [] : value.telegram_web_chats;
+  if (!Array.isArray(chats) || chats.length > 300 || chats.some((item) => typeof item !== "string" || !TG_CHANNEL.test(item))) {
+    throw new Error("Receiver must configure at most 300 valid Telegram chat usernames.");
+  }
+  const webMax = value.telegram_web_max_posts === undefined ? value.max_per_source : value.telegram_web_max_posts;
+  if (!Number.isInteger(webMax) || webMax < 1 || webMax > 600) {
+    throw new Error("Receiver returned an invalid Telegram Web post limit.");
+  }
+  const minChars = value.telegram_web_min_chars === undefined ? 0 : value.telegram_web_min_chars;
+  if (!Number.isInteger(minChars) || minChars < 0 || minChars > 2000) {
+    throw new Error("Receiver returned an invalid Telegram Web minimum message length.");
+  }
   return {
+    telegram_web_chats: [...new Set(chats)],
+    telegram_web_max_posts: webMax,
+    telegram_web_min_chars: minChars,
     reddit_subreddits: [...new Set(subreddits)],
     x_search_queries: [...new Set(queries.map((query) => query.trim()))],
     tgstat_queries: [...new Set(tgstat.map((query) => query.trim()))],
@@ -78,6 +98,7 @@ export function sourcePages(source, config) {
   if (source === "tgstat") {
     return config.tgstat_queries.map((query) => `${TGSTAT_SEARCH_URL}#q=${encodeURIComponent(query)}`);
   }
+  if (source === "telegram_web") return config.telegram_web_chats.length ? [TELEGRAM_WEB_URL] : [];
   throw new Error("Unsupported source.");
 }
 
@@ -132,7 +153,7 @@ export function normalizePost(source, value, config, now = Date.now()) {
     const match = observed.pathname.match(/^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)(?:\/|$)/);
     if (!match || match[2] !== id || match[1].toLowerCase() !== author.toLowerCase()) return null;
     url = `https://x.com/${match[1]}/status/${id}`;
-  } else if (source === "tgstat") {
+  } else if (source === "tgstat" || source === "telegram_web") {
     if (observed.hostname !== "t.me") return null;
     const match = observed.pathname.match(/^\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d{1,12})\/?$/);
     if (!match || `${match[1]}/${match[2]}` !== id || match[1] !== author || !TG_CHANNEL.test(author) || !text) return null;

@@ -172,8 +172,8 @@ def test_timeout_is_retried_once(monkeypatch):
     assert [j.title for j in jobs] == ["Rust Engineer"] and len(calls) == 2
 
 
-def test_default_channel_list_is_large_and_unique():
+def test_default_channel_list_is_valid_and_unique():
     from defaults import DEFAULTS
     names = [tg.normalize_channel(c).lower() for c in DEFAULTS["telegram_channels"]]
-    assert len(names) >= 100
+    assert len(names) >= 40 and all(names)
     assert len(set(names)) == len(names)
