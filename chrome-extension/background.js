@@ -1,6 +1,7 @@
-import { collectRenderedPosts, submitTgstatSearch } from "./extract.js";
+import { collectRenderedPosts, openTelegramChat, readTelegramChat, submitTgstatSearch } from "./extract.js";
 import {
   RECEIVER_ORIGIN, SOURCE_NAMES, MAX_PAGE_MS, MAX_RUN_MS, TGSTAT_QUERY_PAUSE_MS,
+  TELEGRAM_WEB_URL, TELEGRAM_WEB_CHAT_PAUSE_MS,
   normalizeConfig, tgstatQuery, normalizePost, normalizeSettings, postBatches, sourcePages, validToken,
 } from "./protocol.js";
 
@@ -316,12 +317,70 @@ async function collectPage(source, url, config, run, accumulated, options = {}) 
   }
 }
 
+// Telegram Web: one owned tab on the signed-in web app; each public chat is
+// opened through the app's own search box and its rendered messages are read.
+// Chats rotate across runs (the next run starts where this one stopped), so a
+// long list is covered even when one run's time share ends early.
+async function collectTelegramWeb(config, run, posts, budgetEnd) {
+  const chats = config.telegram_web_chats;
+  const { telegramWebOffset = 0 } = await chrome.storage.local.get("telegramWebOffset");
+  const start = Number.isInteger(telegramWebOffset) ? telegramWebOffset % chats.length : 0;
+  const tab = await chrome.tabs.create({ url: TELEGRAM_WEB_URL, active: false });
+  if (!Number.isInteger(tab.id)) throw new Error("Chrome did not create a collection tab.");
+  ownership.ownedTabs.push(tab.id);
+  const summary = { read: 0, missing: [], pause: null };
+  try {
+    await persistOwnership();
+    const expectedOrigin = new URL(TELEGRAM_WEB_URL).origin;
+    const loadDeadline = Date.now() + 30_000;
+    while (Date.now() < loadDeadline) {
+      const inspected = await inspectOwnedTab(tab.id, expectedOrigin, run);
+      if (inspected.pause) { summary.pause = inspected.pause; return summary; }
+      if (inspected.tab.status === "complete") break;
+      await sleep(600, run);
+    }
+    await sleep(6000, run); // the web app boots and syncs after "complete"
+    for (let step = 0; step < chats.length; step += 1) {
+      if (posts.size >= config.telegram_web_max_posts || Date.now() + 20_000 >= budgetEnd) break;
+      const handle = chats[(start + step) % chats.length];
+      const inspected = await inspectOwnedTab(tab.id, expectedOrigin, run);
+      if (inspected.pause) { summary.pause = inspected.pause; break; }
+      const [opened] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: false }, world: "ISOLATED", func: openTelegramChat, args: [handle],
+      });
+      checkRun(run);
+      const openResult = opened?.result || {};
+      if (openResult.pause) { summary.pause = openResult.pause; break; }
+      if (openResult.opened) {
+        const [read] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: false }, world: "ISOLATED", func: readTelegramChat,
+          args: [handle, { minChars: config.telegram_web_min_chars, maxAgeHours: config.max_age_hours, title: openResult.title }],
+        });
+        checkRun(run);
+        const result = read?.result;
+        if (result?.pause) { summary.pause = result.pause; break; }
+        for (const raw of (result?.posts || []).slice(0, 200)) {
+          const post = normalizePost("telegram_web", raw, config);
+          if (post && !posts.has(post.id) && posts.size < config.telegram_web_max_posts) posts.set(post.id, post);
+        }
+        summary.read += 1;
+      } else summary.missing.push(handle);
+      await chrome.storage.local.set({ telegramWebOffset: (start + step + 1) % chats.length });
+      await sleep(TELEGRAM_WEB_CHAT_PAUSE_MS, run);
+    }
+    return summary;
+  } finally {
+    await closeOwnedTab(tab.id);
+  }
+}
+
 // `budgetEnd` is this source's share of the run, so an earlier source (Reddit's
 // per-post detail pages) cannot consume the whole run and starve later ones.
 async function collectSource(source, baseConfig, settings, run, budgetEnd = run.deadline) {
   checkRun(run);
   // TGStat returns 20 posts per query, so it gets its own, larger total cap.
-  const config = source === "tgstat" ? { ...baseConfig, max_per_source: baseConfig.tgstat_max_posts } : baseConfig;
+  const config = source === "tgstat" ? { ...baseConfig, max_per_source: baseConfig.tgstat_max_posts }
+    : source === "telegram_web" ? { ...baseConfig, max_per_source: baseConfig.telegram_web_max_posts } : baseConfig;
   const stored = await chrome.storage.local.get("sourceStatus");
   const pages = sourcePages(source, config);
   if (!pages.length) {
@@ -336,7 +395,13 @@ async function collectSource(source, baseConfig, settings, run, budgetEnd = run.
   let failure = "";
   let accepted = 0;
   try {
-    for (const url of pages) {
+    if (source === "telegram_web") {
+      const summary = await collectTelegramWeb(config, run, posts, budgetEnd);
+      pause = summary.pause;
+      if (pause) run.pauses[source] = pause;
+      if (summary.missing.length) failure = `Not found by Telegram search: ${summary.missing.slice(0, 10).map((h) => "@" + h).join(", ")}.`;
+    }
+    for (const url of source === "telegram_web" ? [] : pages) {
       checkRun(run);
       if (posts.size >= config.max_per_source) break;
       if (url !== pages[0] && Date.now() + MAX_PAGE_MS >= budgetEnd) break;

@@ -777,7 +777,8 @@ DERIVATION RULES
       # tech / startup / generalist developer
       hackernews, remoteok, remotive, weworkremotely, ycombinator_was,
       builtin, justjoinit, nofluffjobs, linkedin, web_search,
-      curated_boards, reddit, x_twitter, telegram_channels, tgstat
+      curated_boards, reddit, x_twitter, telegram_channels, tgstat,
+      telegram_groups, telegram_web
       # AI / ML / data
       ai_jobs_net
       # crypto / web3 (crypto_vc_boards = Getro boards incl. the Solana
@@ -801,15 +802,18 @@ DERIVATION RULES
       * `reddit` + `x_twitter`: include for tech, design, and freelance /
         contract-friendly candidates (many small startups only announce
         roles there). Skip for academic, NGO, and NON-TECH candidates.
-      * `telegram_channels` + `tgstat` (public Telegram job channels and
-        Telegram post search): same rule as `reddit` / `x_twitter`. They
+      * `telegram_channels` + `tgstat` + `telegram_groups` + `telegram_web`
+        (public Telegram job channels, Telegram post search, and job groups
+        read through the operator's Telegram account or Telegram Web): same rule as `reddit` / `x_twitter`. They
         are strongest for Russian-, Ukrainian- and CIS-market candidates
         and for remote / crypto roles.
       * Crypto / web3 candidates (the resume shows blockchain, smart-
         contract, DeFi, wallet or protocol work, OR user_description asks
         for crypto / web3 / a specific chain or ecosystem such as Solana,
         Ethereum, Avalanche): include the whole CRYPTO family plus
-        `x_twitter`, `telegram_channels`, `tgstat`. When user_description
+        `x_twitter`, `telegram_channels`, `tgstat`, `telegram_groups`,
+        `telegram_web` (Telegram groups read through the operator's own
+        account or Telegram Web — most crypto hiring groups live there). When user_description
         says the candidate wants ONLY crypto (or only one ecosystem),
         drop the generalist tech boards (`hackernews`, `remoteok`,
         `remotive`, `weworkremotely`, `ycombinator_was`, `builtin`,
@@ -822,7 +826,7 @@ DERIVATION RULES
         when in Spain. SKIP pure-tech boards (`remoteok`,
         `weworkremotely`, `justjoinit`, `nofluffjobs`, `builtin`,
         `ai_jobs_net`, `hackernews`, `ycombinator_was`, `reddit`, `x_twitter`,
-        `telegram_channels`, `tgstat`) — they swamp
+        `telegram_channels`, `tgstat`, `telegram_groups`, `telegram_web`) — they swamp
         the pool with engineering jobs.
       * NGO / international development / policy: INTL DEV family +
         ACADEMIC family + locals when in Spain.

@@ -15,6 +15,9 @@ beautifulsoup4>=4.12
 python-dotenv>=1.0
 pdfplumber>=0.10
 python-docx>=1.0
+# Telegram user-account reader (sources/telegram_groups.py, telegram_login.py).
+# Unused until the operator signs in once; see README "Telegram groups".
+telethon==1.46.0
 
 # Optional: headless-browser fallback tier for anti-bot-blocked job-detail
 # pages (skill/job-search/scripts/browser_fetch.py), GATED behind the

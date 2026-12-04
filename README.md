@@ -322,6 +322,77 @@ After updating extension files, click **Reload** on its card in
 `chrome://extensions` (content fixes require version **1.0.1**), then use
 **Run now** to refresh the collected posts. Restart Oink after Python changes.
 
+#### Telegram Web (groups, no API key) — opt-in
+
+When creating a Telegram API app is not possible (my.telegram.org often answers
+"Too many attempts" behind a VPN), the same Chrome extension can read public
+Telegram **groups** and preview-less channels through your signed-in
+[Telegram Web](https://web.telegram.org/a/). It opens one tab of its own, finds
+each chat with the web app's search box, reads the rendered messages and closes
+the tab. It never joins chats, sends messages or reacts — public groups show
+their recent history without joining. Telegram's terms do not cover automating
+the web app; the risk is to the signed-in account, so this is off unless you
+opt in.
+
+1. Sign in at <https://web.telegram.org/a/> in the Chrome profile the
+   extension runs in.
+2. Add `OINK_TELEGRAM_WEB=1` to `.env` (next to the variables above) and
+   restart the receiver.
+3. Reload the extension in `chrome://extensions` (version 1.2.0 adds the
+   `web.telegram.org` host permission), then use **Run Telegram Web now**.
+4. Enable "Telegram groups (Telegram Web)" in the bot's `/sources`.
+
+Chats come from `telegram_web_chats` in `defaults.py`. Each chat takes about
+10 seconds, so a run reads as many as its time share allows and the next run
+continues where it stopped. Messages shorter than `telegram_web_min_chars` are
+skipped as chatter; `telegram_web_max_posts` caps posts per run. Telegram Web
+shows only a clock time under a day header, so timestamps are rebuilt in the
+browser's time zone. A sign-in page pauses the source until you resume it.
+
+#### Telegram groups (your Telegram account) — opt-in
+
+Most crypto/web3 hiring on Telegram happens in **groups** and in channels with
+the web preview switched off, which the no-auth `telegram_channels` source
+cannot see. `telegram_groups` reads them by signing in to Telegram as a real
+user through the official MTProto API ([Telethon](https://docs.telethon.dev)).
+It is read-only: it never joins chats, sends messages or reacts.
+
+Telegram watches API sign-ins, and a restriction would hit the whole account,
+so a **separate Telegram account** is safer than your main one.
+
+1. Sign in at <https://my.telegram.org> with that account → **API development
+   tools** → create an app. If the form only answers "ERROR", turn off any
+   VPN/proxy and retry from the network the account usually uses.
+2. Put the two values in `.env`:
+   ```
+   TG_API_ID=1234567
+   TG_API_HASH=0123456789abcdef0123456789abcdef
+   ```
+3. Install the dependency and sign in once, typing the phone number, the
+   login code and any 2FA password yourself:
+   ```
+   .venv/bin/pip install telethon==1.46.0
+   cd skill/job-search/scripts && ../../../.venv/bin/python telegram_login.py
+   ```
+   The session lands in `state/telegram_user.session` (gitignored). It grants
+   full access to the account — keep it private. `telegram_login.py --check`
+   verifies it later without prompting.
+4. Find job groups: `../../../.venv/bin/python telegram_discover.py` searches
+   Telegram's public chat directory with ~70 crypto job queries in a dozen
+   languages, reads each hit's newest messages, and writes a ranked table plus
+   `state/telegram_discover.json`. Add the real job feeds to `telegram_groups`
+   in `defaults.py`.
+5. Enable "Telegram groups (your account)" in the bot's `/sources` and restart.
+
+What gets read each run: every public chat in `telegram_groups` (no joining
+needed), plus every chat in the Telegram folder named by
+`telegram_groups_folder` (default **Jobs**) — put private groups you have joined
+in that folder. Per chat the newest `telegram_groups_per_chat` messages inside
+`max_age_hours` are read; messages shorter than `telegram_groups_min_chars` are
+skipped as chatter; `telegram_groups_max_posts` caps the run, merged
+round-robin. Without credentials and a session the source does nothing. A
+FloodWait from Telegram ends the run early; the next run continues.
+
 ## Bot commands
 
 | Command | Action |

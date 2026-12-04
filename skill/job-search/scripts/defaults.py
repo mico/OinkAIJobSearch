@@ -71,15 +71,24 @@ DEFAULTS: dict = {
         # only when OINK_TGSTAT_SEARCH=1 too (operator opt-in: TGStat's terms
         # forbid automating its website). See sources/tgstat.py.
         "tgstat":             True,
+        # Telegram groups/channels read as the operator's own Telegram account
+        # (added 2026-12-04). A no-op until telegram_login.py has created a
+        # session. See sources/telegram_groups.py.
+        "telegram_groups":    True,
+        # Telegram groups/channels read through the operator's signed-in
+        # Telegram Web via the Chrome collector (added 2026-12-04). Collected
+        # only when OINK_TELEGRAM_WEB=1 too. See sources/telegram_web.py.
+        "telegram_web":       True,
     },
 
     # How many hours back to look. HN threads are softened ×30 internally.
     "max_age_hours":  48,
     "max_per_source": 36,
     # Headroom: 28 SOURCES × 36 + telegram_channels 300 + tgstat 120
-    # + 9 crypto VC boards × 12 + 90 linkedin + 36 web_search ≈ 1662 ceiling.
-    # 1750 leaves room for a few more sources.
-    "max_total":      1750,
+    # + telegram_groups 400 + 9 crypto VC boards × 12 + 90 linkedin
+    # + telegram_web 300 + 36 web_search ≈ 2362 ceiling. 2450 leaves room for
+    # a few more sources.
+    "max_total":      2450,
     # Crypto source knobs (see sources/web3_career.py, crypto_vc_boards.py).
     "web3_career_pages":          3,
     "crypto_vc_boards_per_board": 12,
@@ -93,47 +102,25 @@ DEFAULTS: dict = {
     "reddit_max_pages": 3,
     # Public Telegram channels read via t.me/s/<name> (sources/telegram_channels.py).
     # Accepts "name", "@name" or t.me links; channels without a web preview are skipped.
-    # Checked 2026-12-03: every channel below has a web preview, posted jobs in
-    # the last 7 days, and is mostly job posts. Mirrors that repost another
-    # listed channel were dropped (web3_careers = cryptojobslist, jobsweb3 =
-    # web3hiring, young_relocate = opento_relocate, web30job / cryptovakansii
-    # ≈ opento_crypto). Telegram has few crypto-only job channels, so the
-    # developer channels give breadth; the AI scorer decides relevance.
+    # Crypto/web3 job channels only (2026-12-04): found through directories, web
+    # searches, links between channels and Telegram Web's chat search (~2,500
+    # names). Each has a web preview, posted jobs in the last 30 days and is
+    # mostly crypto job posts; mirrors of a listed channel were dropped. Two
+    # Rust feeds stay for Solana/Rust roles. Groups and preview-less channels
+    # are read by telegram_web (Telegram Web) instead.
     "telegram_channels": [
-        # crypto / web3
-        "cryptojobslist", "jobstash", "web3hiring", "job_web3", "workingincrypto",
-        "cryptoheadhunter", "cryptojobsh", "careers_crypto", "opento_crypto",
-        "workers_tg", "blockchain_job", "cryptoDevJobs", "remoteweb3jobs",
-        "holder_job_devs",
-        # remote / international tech
-        "remotejobss", "remoteit", "remoteok", "remotejobs", "worldwideremote",
-        "ycjobs", "globalAIjobs", "remotegeekjob", "relocats", "opento_dev",
-        "opento_relocate", "evacuatejobs", "jobs404", "rusukrjobs", "youritjob",
-        "cyithr", "montenegro_it_jobs", "it_vakansii_jobs", "Getitrussia",
-        "Alexstaffagency",
-        # backend / fullstack / Rust / Go / TS / Python
-        "runello_rus_backend", "runello_rus_webdevelopment", "runello_rus_python",
-        "runello_rus_goland", "runello_rus_javascript", "runello_rus_typescript",
-        "forpython", "forfrontend", "forgoandrust", "job_python", "pythonrabota",
-        "pythonpythonjobs", "django_jobs_board", "javascript_jobs_feed",
-        "nodejsjobsfeed", "job_react", "JScript_jobs", "frontend_rabota",
-        "job_webdev", "angular_jobs_feed", "rabota_golang", "rust_jobs_feed",
-        # other languages / platforms
-        "runello_rus_c20", "forcpp", "rabotaembedded", "alljvmjobs",
-        "job_javadevs", "csharpdevjob", "runello_rus_c", "forcsharp",
-        "DotNetRuJobsFeed", "runello_rus_php", "jobforphp", "rabotaphp",
-        "runello_rus_mobileappdevelopment", "forallmobile",
-        # devops / security
-        "devops_jobs_feed", "fordevops", "devopssjob", "appsec_job",
-        "infosec_work", "cybervacancies_channel",
-        # AI / data
-        "ai_rabota", "rabota_v_ii", "opento_data", "datasciencejobs",
-        "datascienceml_jobs", "datajob", "ml_jobs_kz", "datajobskz",
-        "foranalysts", "runello_rus_datascience",
-        # QA / gamedev engineering / juniors / tech leadership
-        "forallqa", "jobforqa", "qajoboffer", "qa_jobs_rabota", "ingamejob_dev",
-        "forgamedev", "devjobs", "gamedevjobs", "young_june", "jobforjunior", "juno_jobs",
-        "jobfortm", "forproducts", "projects_jobs_feed",
+        "laborx", "cryptojobslist", "web3hiring", "remotejobshg", "workers_tg",
+        "workingincrypto", "careers_crypto", "cryptoheadhunter", "DeJob_official",
+        "DeJob_Global", "remoteweb3jobs", "jobstash", "job_web3", "talentatweb3",
+        "opento_crypto", "web3jobopps", "blockchain_job", "cryptoMjob", "cryptoDevJobs",
+        "ibcghr", "holder_job_devs", "bitvocationfeed", "web3bds", "cryptojobsh",
+        "DeJob_Korean", "web3job", "blockchain_vacancies", "ethereumjobboard",
+        "findmyremote_web3", "Web3JobsCN", "netjobsincrypto", "apacweb3aijobs",
+        "CryptoJobsAi", "BlockHire", "Hiring_Crypto", "web3jobjob",
+        "crypto_vacancy_web3", "web3Fun_Jobs", "rabotaweb3", "rabota_cryptos",
+        "upayhrmirandaofficial", "BlockchainCareerist", "work_crypto_fx",
+        "illuminatiJOBS", "remotejobweb3", "cryptoweb3work", "chanceweb3",
+        "recruiting112233", "forgoandrust", "rust_jobs_feed",
     ],
     "telegram_channel_pages": 2,
     # Posts per run across all channels (merged round-robin, newest first).
@@ -147,6 +134,36 @@ DEFAULTS: dict = {
     ],
     # Total TGStat posts per collection run (20 per query on the free plan).
     "tgstat_max_posts": 120,
+    # Telegram groups/channels read through the operator's account
+    # (sources/telegram_groups.py). Public chats listed here are read without
+    # joining; every chat in the Telegram folder named below is read too (that
+    # is how private groups get in). Fill the list from telegram_discover.py.
+    "telegram_groups": [
+        "tonjobs", "near_jobs", "soliditydevjobs", "solana_jobs", "Blockchain_Jobs",
+        "web3modglobal", "YSight_Talent_web3_cn", "harlanweb3", "work2earn_crypto",
+    ],
+    "telegram_groups_folder": "Jobs",
+    # Newest messages read per chat, posts per run across all chats (merged
+    # round-robin), and the shortest message worth scoring — group chatter
+    # ("gm", "dm me") is too short to carry a job.
+    "telegram_groups_per_chat": 60,
+    "telegram_groups_max_posts": 400,
+    "telegram_groups_min_chars": 120,
+    # Public Telegram groups/channels read through Telegram Web by the Chrome
+    # collector (sources/telegram_web.py) — the route when no API key exists.
+    # Read without joining. From a Telegram Web chat search on 2026-12-04:
+    # ~80 crypto job queries in a dozen languages found 322 public chats; 41
+    # were crypto job groups without a web preview, and these are the ones
+    # still posting real jobs. Most other groups had gone quiet or were
+    # overrun by scams ("flash USDT", data sellers) — not worth scoring.
+    "telegram_web_chats": [
+        "tonjobs", "near_jobs", "soliditydevjobs", "solana_jobs", "Blockchain_Jobs",
+        "web3modglobal", "YSight_Talent_web3_cn", "harlanweb3", "work2earn_crypto",
+    ],
+    # Posts per run across all chats, and the shortest message worth scoring
+    # (group chatter like "gm" or "dm me" is too short to carry a job).
+    "telegram_web_max_posts": 300,
+    "telegram_web_min_chars": 120,
     "x_search_queries": [
         '("we\'re hiring" OR "we are hiring" OR "now hiring" OR "join our team") (engineer OR developer OR designer OR scientist OR researcher) -filter:retweets -filter:replies',
         '(hiring OR "open role" OR "job opening") (remote OR hybrid) (apply OR "DM me") -giveaway -filter:retweets -filter:replies',

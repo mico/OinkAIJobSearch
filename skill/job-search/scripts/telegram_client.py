@@ -752,6 +752,10 @@ _FORUM_HOST_BLOCKLIST: frozenset[str] = _load_forum_host_blocklist()
 _FORUM_SOURCE_EXEMPT: frozenset[str] = frozenset({
     "hackernews",
     "reddit", "x_twitter",
+    # Telegram sources (2026-12-04): the URL is always the t.me permalink of
+    # the post the adapter read, i.e. the job announcement itself. Without
+    # this every Telegram job was dropped at send time as forum_host:t.me.
+    "telegram_channels", "tgstat", "telegram_groups", "telegram_web",
 })
 
 # Generic prefix match: any host starting with "forums." (e.g. forums.adobe.com)

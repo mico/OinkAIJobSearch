@@ -582,6 +582,8 @@ _SOURCES_CATALOG: list[tuple[str, str]] = [
     ("reddit",          "Reddit hiring subreddits"),
     ("telegram_channels", "Telegram job channels"),
     ("tgstat",          "Telegram search (TGStat)"),
+    ("telegram_groups", "Telegram groups (your account)"),
+    ("telegram_web",    "Telegram groups (Telegram Web)"),
     ("x_twitter",       "X (Twitter) hiring posts"),
     # crypto / web3
     ("web3_career",        "web3.career"),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authenticated loopback receiver for observed Reddit/X/TGStat DOM posts.
+"""Authenticated loopback receiver for observed Reddit/X/TGStat/Telegram Web DOM posts.
 
 This is a separate bounded cache, not the jobs database. Browser collection never
 exports cookies, bypasses access controls, or decides whether a post is a job.
@@ -38,7 +38,10 @@ MAX_ROWS = 5000
 RETENTION_SECONDS = 7 * 86400
 REQUEST_TIMEOUT = 5
 FUTURE_TOLERANCE = 300
-SOURCES = ("reddit", "x_twitter", "tgstat")
+SOURCES = ("reddit", "x_twitter", "tgstat", "telegram_web")
+# Sources whose observations are canonical t.me/<chat>/<id> Telegram posts.
+_TELEGRAM_SOURCES = ("tgstat", "telegram_web")
+MAX_TELEGRAM_WEB_CHATS = 300
 _TG_CHANNEL = r"[A-Za-z][A-Za-z0-9_]{3,31}"
 _FIELDS = {"id": 100, "title": 1000, "text": 50000, "author": 100,
            "display_name": 200, "url": 2048, "created_at": 100,
@@ -98,19 +101,31 @@ def collection_config() -> dict:
     queries = list(seeds["x_search_queries"]) if enabled.get("x_twitter", True) else []
     from sources.tgstat import opted_in
     tgstat = list(seeds["tgstat_queries"]) if enabled.get("tgstat", True) and opted_in() else []
+    from sources.telegram_web import opted_in as telegram_web_opted_in
+    chats = (list(DEFAULTS.get("telegram_web_chats") or [])
+             if enabled.get("telegram_web", True) and telegram_web_opted_in() else [])
+    chats = list(dict.fromkeys(c.lstrip("@") for c in chats if isinstance(c, str)))
     cap = DEFAULTS.get("max_per_source", 36)
     tgstat_cap = DEFAULTS.get("tgstat_max_posts", 120)
+    web_cap = DEFAULTS.get("telegram_web_max_posts", 300)
+    web_min = DEFAULTS.get("telegram_web_min_chars", 120)
     age = DEFAULTS.get("max_age_hours", 48)
     if (len(subreddits) > 50 or any(not isinstance(s, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,21}", s) for s in subreddits) or
             len(queries) > 12 or any(not isinstance(q, str) or not q.strip() or len(q) > 500 for q in queries) or
             len(tgstat) > 12 or any(not isinstance(q, str) or not q.strip() or len(q) > 200 for q in tgstat) or
             type(cap) is not int or not 1 <= cap <= 100 or
             type(tgstat_cap) is not int or not 1 <= tgstat_cap <= 240 or
+            len(chats) > MAX_TELEGRAM_WEB_CHATS or
+            any(not re.fullmatch(_TG_CHANNEL, c) for c in chats) or
+            type(web_cap) is not int or not 1 <= web_cap <= 600 or
+            type(web_min) is not int or not 0 <= web_min <= 2000 or
             type(age) not in (int, float) or not math.isfinite(age) or not 0 < age <= 168):
         raise ValueError("social browser collection settings in DEFAULTS exceed protocol bounds")
     return {"reddit_subreddits": subreddits, "x_search_queries": queries,
             "tgstat_queries": tgstat, "max_per_source": cap,
-            "tgstat_max_posts": tgstat_cap, "max_age_hours": age}
+            "tgstat_max_posts": tgstat_cap, "max_age_hours": age,
+            "telegram_web_chats": chats, "telegram_web_max_posts": web_cap,
+            "telegram_web_min_chars": web_min}
 
 
 def normalize_post(source: str, post, *, now: float | None = None) -> dict | None:
@@ -157,8 +172,8 @@ def normalize_post(source: str, post, *, now: float | None = None) -> dict | Non
         fields["subreddit"] = subreddit
         # Retain the observed title slug for server-rendered desktop navigation.
         fields["url"] = f"https://www.reddit.com{parsed.path.rstrip('/')}/"
-    elif source == "tgstat":
-        # Posts found via TGStat search are canonical Telegram post links.
+    elif source in _TELEGRAM_SOURCES:
+        # TGStat results and Telegram Web reads are canonical Telegram post links.
         match = re.fullmatch(rf"/({_TG_CHANNEL})/([0-9]{{1,12}})/?", parsed.path)
         if (parsed.hostname != "t.me" or not match or not fields["text"] or
                 author != match[1] or ident != f"{match[1]}/{match[2]}"):
@@ -265,11 +280,13 @@ class SocialCache:
                 title = item["title"]
                 snippet = f"Subreddit: r/{item['subreddit']}\nTitle: {title}\n{item['text']}"
                 company = f"u/{item['author']}"
-            elif source == "tgstat":
+            elif source in _TELEGRAM_SOURCES:
                 from sources.telegram_channels import _title_from
                 title = _title_from(item["text"]) or item["display_name"] or item["id"]
                 channel = f"@{item['author']}" + (f" ({item['display_name']})" if item["display_name"] else "")
-                snippet = f"Telegram channel: {channel}, found via TGStat search\n{item['text']}"
+                how = ("Telegram channel: {}, found via TGStat search" if source == "tgstat"
+                       else "Telegram chat: {}, read via Telegram Web").format(channel)
+                snippet = f"{how}\n{item['text']}"
                 company = f"@{item['author']}"
             else:
                 title = item["title"] or item["text"].splitlines()[0]
